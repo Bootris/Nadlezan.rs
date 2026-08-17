@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# artisan through Docker (sail-8.2/app image has pdo_pgsql) — for machines where
+# the host PHP still lacks the pgsql extension. Usage: bin/dartisan migrate
+set -e
+cd "$(dirname "$0")/.."
+exec docker run --rm -e "WWWUSER=$(id -u)" -e "WWWGROUP=$(id -g)" --network host \
+    -v "$(pwd)":/var/www/html -w /var/www/html sail-8.2/app php artisan "$@"

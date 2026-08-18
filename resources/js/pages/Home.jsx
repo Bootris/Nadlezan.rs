@@ -106,7 +106,7 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
                 </p>
             </section>
 
-            <section className="mx-auto mt-12 grid max-w-6xl gap-10 px-4 lg:grid-cols-[1fr_420px] lg:items-start">
+            <section className="mx-auto mt-12 grid max-w-6xl gap-10 px-4 lg:grid-cols-[1fr_530px] lg:items-start">
                 {/* the prop comes first on mobile — it IS the show */}
                 <div className="order-first lg:order-last lg:sticky lg:top-8">
                     <Wheel

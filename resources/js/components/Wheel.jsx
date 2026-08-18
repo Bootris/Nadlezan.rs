@@ -110,7 +110,7 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
     }, [spinning, targetId, segments]);
 
     return (
-        <div className="relative mx-auto w-full max-w-[400px]" role="img" aria-label="Točak sreće nadležnosti">
+        <div className="relative mx-auto w-full max-w-[530px]" role="img" aria-label="Točak sreće nadležnosti">
             {/* stage glow behind the prop */}
             <div
                 className="absolute inset-[-12%] rounded-full transition-opacity duration-500"

@@ -18,12 +18,15 @@ klasifikacija/izbor, nikad ne izmišlja institucije).
 ./start
 ```
 
-Skripta sama: podigne Postgres kontejner (napravi ga ako ne postoji), sačeka da
-primi konekcije, instalira zavisnosti ako fale, odradi migracije, nađe prvi
-slobodan port od 8000 naviše, pa drži app server + Vite dok ne pritisneš
-Ctrl+C (gasi oba). Ako host PHP nema `pdo_pgsql`, server automatski ide kroz
-Docker (`sail-8.2/app`); posle `sudo apt install php8.2-pgsql` skripta sama
-prelazi na host PHP. Port možeš i da nametneš: `APP_PORT=9000 ./start`.
+Skripta sama: ugasi prethodnu instancu ako radi (uvek najviše jedna), podigne
+Postgres kontejner (napravi ga ako ne postoji), sačeka da primi konekcije,
+instalira zavisnosti ako fale, odradi migracije, pa drži app server + Vite.
+Gašenje: **Ctrl+C** ili **`./stop`**.
+
+- Sajt je **uvek na http://localhost:8001** (pomeri se samo ako taj port drži
+  tuđ program — skripta tada ispiše koji je uzela). Ručno: `APP_PORT=9000 ./start`.
+- Ako host PHP nema `pdo_pgsql`, server automatski ide kroz Docker
+  (`sail-8.2/app`); posle `sudo apt install php8.2-pgsql` sama pređe na host PHP.
 
 Prvi put: u `.env` upiši `ANTHROPIC_API_KEY=...` (bez njega radi sve osim unosa
 slobodnim tekstom) i seeduj bazu: `bin/dartisan db:seed`.

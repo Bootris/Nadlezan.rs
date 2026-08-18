@@ -1,18 +1,28 @@
 #!/usr/bin/env bash
-# Jedna komanda za ceo projekat: ./start
-# Diže Postgres (docker), odradi migracije, pa drži app server + Vite dok ne
-# pritisneš Ctrl+C. App server ide preko host PHP-a ako ima pdo_pgsql, inače
+# Jedna komanda za ceo projekat: ./start   (gašenje: ./stop ili Ctrl+C)
+# Diže Postgres (docker), ugasi eventualnu prethodnu instancu, odradi migracije,
+# pa drži app server + Vite. Port je stabilno 8001 (bumpuje se samo ako ga drži
+# tuđ proces). App server ide preko host PHP-a ako ima pdo_pgsql, inače
 # automatski kroz sail-8.2/app docker image.
 set -e
 cd "$(dirname "$0")"
 
-# Port: uzmi APP_PORT iz okruženja, inače prvi slobodan od 8000 naviše.
-if [ -z "${APP_PORT:-}" ]; then
-    APP_PORT=8000
-    while ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${APP_PORT}$"; do
-        APP_PORT=$((APP_PORT + 1))
-    done
+PID_FILE=storage/logs/dev.pid
+mkdir -p storage/logs
+
+# ── 0. Samo jedna instanca: ugasi prethodnu ako radi ────────────────────────
+if [ -f "$PID_FILE" ]; then
+    OLD_PID=$(cut -d' ' -f1 "$PID_FILE")
+    if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+        echo "♻️  Gasim prethodnu instancu (PID $OLD_PID)…"
+        kill -TERM -- -"$OLD_PID" 2>/dev/null || kill -TERM "$OLD_PID" 2>/dev/null || true
+        sleep 1
+    fi
+    rm -f "$PID_FILE"
 fi
+# i ostatke starijih instanci bez PID fajla:
+pkill -TERM -f "$PWD/node_modules" 2>/dev/null || true
+docker rm -f nadlezan-app >/dev/null 2>&1 || true
 
 # ── 1. Postgres ──────────────────────────────────────────────────────────────
 if ! docker ps --format '{{.Names}}' | grep -qx nadlezan-pg; then
@@ -32,7 +42,17 @@ until docker exec nadlezan-pg pg_isready -U nadlezan -q 2>/dev/null; do sleep 0.
 [ -d node_modules ] || npm install
 [ -f .env ] || { cp .env.example .env && php artisan key:generate; }
 
-# ── 3. PHP sa pristupom bazi: host ili docker ───────────────────────────────
+# ── 3. Port: stabilno 8001; pomeri se samo ako ga drži tuđ proces ───────────
+if [ -z "${APP_PORT:-}" ]; then
+    APP_PORT=8001
+    while ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${APP_PORT}$"; do
+        APP_PORT=$((APP_PORT + 1))
+    done
+    [ "$APP_PORT" != 8001 ] && echo "⚠️  Port 8001 drži drugi program — koristim $APP_PORT."
+fi
+echo "$$ $APP_PORT" > "$PID_FILE"
+
+# ── 4. PHP sa pristupom bazi: host ili docker ───────────────────────────────
 if php -m 2>/dev/null | grep -q pdo_pgsql; then
     DB_PHP=(php artisan)
     SERVE=(php artisan serve --host=127.0.0.1 --port="$APP_PORT")
@@ -41,19 +61,21 @@ else
     DOCKER_RUN=(docker run --rm -e "WWWUSER=$(id -u)" -e "WWWGROUP=$(id -g)" \
         --network host -v "$(pwd)":/var/www/html -w /var/www/html sail-8.2/app)
     DB_PHP=("${DOCKER_RUN[@]}" php artisan)
-    docker rm -f nadlezan-app >/dev/null 2>&1 || true
     SERVE=(docker run --rm --name nadlezan-app -e "WWWUSER=$(id -u)" -e "WWWGROUP=$(id -g)" \
         --network host -v "$(pwd)":/var/www/html -w /var/www/html sail-8.2/app \
         php artisan serve --host=127.0.0.1 --port="$APP_PORT")
 fi
 
-# ── 4. Migracije (idempotentno) ──────────────────────────────────────────────
+# ── 5. Migracije (idempotentno) ──────────────────────────────────────────────
 "${DB_PHP[@]}" migrate --force
 
-cleanup() { docker rm -f nadlezan-app >/dev/null 2>&1 || true; }
+cleanup() {
+    docker rm -f nadlezan-app >/dev/null 2>&1 || true
+    rm -f "$PID_FILE"
+}
 trap cleanup EXIT
 
-# ── 5. App server + Vite zajedno (Ctrl+C gasi oba) ──────────────────────────
+# ── 6. App server + Vite zajedno (Ctrl+C ili ./stop gasi oba) ───────────────
 echo ""
 echo "🎡 Sajt:  http://localhost:$APP_PORT"
 echo "🛠  Admin: http://localhost:$APP_PORT/admin  (admin@nadlezan.rs / password)"

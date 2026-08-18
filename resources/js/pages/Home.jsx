@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Head } from '@inertiajs/react';
+import { AnimatePresence, motion } from 'motion/react';
 import confetti from 'canvas-confetti';
 import Layout from '../components/Layout';
 import ObjectTypeGrid from '../components/ObjectTypeGrid';
@@ -20,6 +21,8 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
     const [phase, setPhase] = useState('idle'); // idle | spinning | landed | norule
     const [result, setResult] = useState(null);
     const [error, setError] = useState(null);
+    const [overlayOpen, setOverlayOpen] = useState(false);
+    const [revealCard, setRevealCard] = useState(false);
     const resultRef = useRef(null);
     const fileInputRef = useRef(null);
 
@@ -30,6 +33,14 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
 
     useEffect(() => () => photoPreview && URL.revokeObjectURL(photoPreview), [photoPreview]);
 
+    // lock page scroll while the full-screen wheel is on stage
+    useEffect(() => {
+        document.body.style.overflow = overlayOpen ? 'hidden' : '';
+        return () => {
+            document.body.style.overflow = '';
+        };
+    }, [overlayOpen]);
+
     const pickPhoto = (file) => {
         if (photoPreview) URL.revokeObjectURL(photoPreview);
         setPhoto(file ?? null);
@@ -38,7 +49,7 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
 
     const fireConfetti = () => {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        const opts = { particleCount: 90, spread: 65, colors: ['#ffc53d', '#e4572e', '#3aafb9', '#7768ae', '#76b041'] };
+        const opts = { particleCount: 90, spread: 65, zIndex: 1300, colors: ['#ffc53d', '#e4572e', '#3aafb9', '#7768ae', '#76b041'] };
         confetti({ ...opts, angle: 60, origin: { x: 0, y: 0.7 } });
         confetti({ ...opts, angle: 120, origin: { x: 1, y: 0.7 } });
     };
@@ -47,6 +58,8 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
         if (!canSubmit || busy) return;
         setError(null);
         setResult(null);
+        setRevealCard(false);
+        setOverlayOpen(true);
         setPhase('spinning');
 
         try {
@@ -70,13 +83,21 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
                 messages ? Object.values(messages).flat()[0] : 'Točak se zaglavio — probaj ponovo za koji sekund.',
             );
             setPhase('idle');
+            setOverlayOpen(false);
         }
     };
 
     const onLanded = () => {
         setPhase('landed');
         fireConfetti();
-        setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 150);
+        // let the landing pop breathe, then reveal the rešenje on stage
+        setTimeout(() => setRevealCard(true), 1100);
+    };
+
+    const closeOverlay = () => {
+        setOverlayOpen(false);
+        setRevealCard(false);
+        setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 200);
     };
 
     const reset = () => {
@@ -86,6 +107,8 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
         setText('');
         pickPhoto(null);
         setError(null);
+        setOverlayOpen(false);
+        setRevealCard(false);
     };
 
     return (
@@ -109,15 +132,19 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
             <section className="mx-auto mt-12 grid max-w-6xl gap-10 px-4 lg:grid-cols-[1fr_530px] lg:items-start">
                 {/* the prop comes first on mobile — it IS the show */}
                 <div className="order-first lg:order-last lg:sticky lg:top-8">
-                    <Wheel
-                        segments={result?.wheel?.segments ?? idleSegments}
-                        spinning={phase === 'spinning'}
-                        targetId={phase !== 'norule' ? (result?.wheel?.target_segment_id ?? null) : null}
-                        onLanded={onLanded}
-                    />
-                    <p className="mt-4 text-center font-mono text-xs tracking-widest text-sivo uppercase">
-                        {phase === 'spinning' ? 'Točak odlučuje…' : phase === 'idle' ? 'Točak čeka tvoj problem' : ' '}
-                    </p>
+                    {!overlayOpen && (
+                        <>
+                            <Wheel
+                                segments={result?.wheel?.segments ?? idleSegments}
+                                spinning={false}
+                                targetId={null}
+                                onLanded={null}
+                            />
+                            <p className="mt-4 text-center font-mono text-xs tracking-widest text-sivo uppercase">
+                                {phase === 'idle' ? 'Točak čeka tvoj problem' : ' '}
+                            </p>
+                        </>
+                    )}
                 </div>
 
                 <div className={busy ? 'pointer-events-none opacity-60 transition-opacity' : 'transition-opacity'}>
@@ -225,12 +252,84 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
                 </div>
             </section>
 
+            {/* full-screen stage: the wheel spins over everything, then the rešenje takes the spotlight */}
+            <AnimatePresence>
+                {overlayOpen && (
+                    <motion.div
+                        style={{ zIndex: 1200 }} // above Leaflet panes/controls (z-index up to 1000)
+                        className="fixed inset-0 overflow-y-auto bg-studio/95 backdrop-blur-sm"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.25 }}
+                    >
+                        <div className="flex min-h-full flex-col items-center justify-center px-4 py-10">
+                            {!revealCard && phase !== 'norule' ? (
+                                <motion.div
+                                    key="stage-wheel"
+                                    className="w-full"
+                                    exit={{ scale: 0.85, opacity: 0 }}
+                                    transition={{ duration: 0.3 }}
+                                >
+                                    {/* inline width so the wheel always FITS the screen, on any viewport */}
+                                    <div className="mx-auto" style={{ width: 'min(82vw, 62vh, 520px)' }}>
+                                        <Wheel
+                                            segments={result?.wheel?.segments ?? idleSegments}
+                                            spinning={phase === 'spinning'}
+                                            targetId={result?.wheel?.target_segment_id ?? null}
+                                            onLanded={onLanded}
+                                            className="w-full max-w-none"
+                                        />
+                                    </div>
+                                    <p className="mt-8 animate-pulse text-center font-mono text-sm uppercase tracking-[0.3em] text-marquee">
+                                        {phase === 'spinning' ? 'Točak odlučuje…' : '🎉'}
+                                    </p>
+                                </motion.div>
+                            ) : (
+                                <div key="stage-card" className="w-full py-6">
+                                    {phase === 'landed' && result && (
+                                        <ResultCard result={result} onReset={reset} photoPreview={photoPreview} />
+                                    )}
+                                    {phase === 'norule' && result && (
+                                        <div className="papir papir-receipt mx-auto max-w-xl rounded-b-lg p-6 sm:p-8">
+                                            <p className="font-mono text-xs uppercase tracking-widest text-tinta/60">
+                                                Zabeleženo br. {result.lookup_id}
+                                            </p>
+                                            <h2 className="naslov mt-2 text-2xl text-tinta" style={{ textShadow: 'none' }}>
+                                                Ni točak još ne zna. 🫠
+                                            </h2>
+                                            <p className="mt-2 text-sm text-tinta/80">{result.message}</p>
+                                            <button
+                                                type="button"
+                                                onClick={reset}
+                                                className="mt-5 rounded-lg border border-tinta/20 px-4 py-2 text-sm font-medium text-tinta hover:bg-tinta/5"
+                                            >
+                                                ↺ Novi upit
+                                            </button>
+                                        </div>
+                                    )}
+                                    <p className="mt-6 text-center">
+                                        <button
+                                            type="button"
+                                            onClick={closeOverlay}
+                                            className="font-mono text-xs uppercase tracking-widest text-sivo underline underline-offset-4 hover:text-marquee"
+                                        >
+                                            ✕ Zatvori i vrati se na stranu
+                                        </button>
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
             <section ref={resultRef} className="mx-auto max-w-6xl px-4 pt-12">
-                {phase === 'landed' && result && (
+                {!overlayOpen && phase === 'landed' && result && (
                     <ResultCard result={result} onReset={reset} photoPreview={photoPreview} />
                 )}
 
-                {phase === 'norule' && result && (
+                {!overlayOpen && phase === 'norule' && result && (
                     <div className="papir papir-receipt mx-auto max-w-xl rounded-b-lg p-6 sm:p-8">
                         <p className="font-mono text-xs uppercase tracking-widest text-tinta/60">
                             Zabeleženo br. {result.lookup_id}

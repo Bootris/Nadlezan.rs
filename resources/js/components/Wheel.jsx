@@ -25,7 +25,7 @@ function truncate(name, max) {
     return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
-export default function Wheel({ segments, spinning, targetId, onLanded }) {
+export default function Wheel({ segments, spinning, targetId, onLanded, className = 'w-full max-w-[530px]' }) {
     const rotation = useMotionValue(0);
     const scale = useMotionValue(1);
     const pointerRaw = useMotionValue(0);
@@ -33,6 +33,7 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
     const controlsRef = useRef(null);
     const audioRef = useRef(null);
     const lastTickIndex = useRef(0);
+    const doneTarget = useRef(null); // landing already played for this target — don't re-spin on prop churn
     const reducedMotion = useReducedMotion();
 
     const count = Math.max(segments.length, 1);
@@ -63,12 +64,17 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
 
         const targetIndex = targetId != null ? segments.findIndex((s) => s.id === targetId) : -1;
 
-        if (targetIndex >= 0) {
+        if (targetId == null) {
+            doneTarget.current = null;
+        }
+
+        if (targetIndex >= 0 && doneTarget.current !== targetId) {
             const targetMid = targetIndex * segAngle + segAngle / 2;
             const current = rotation.get();
 
             if (reducedMotion) {
                 rotation.set(((-targetMid % 360) + 360) % 360);
+                doneTarget.current = targetId;
                 onLanded?.();
                 return;
             }
@@ -86,10 +92,13 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
                 },
                 onComplete: () => {
                     // landing pop — the wheel "wins"
+                    doneTarget.current = targetId;
                     animate(scale, [1.06, 1.13, 1], { duration: 0.55, ease: 'easeOut' });
                     onLanded?.();
                 },
             });
+        } else if (targetIndex >= 0) {
+            // already landed on this target — hold position, no re-spin
         } else if (spinning && !reducedMotion) {
             animate(scale, 1.06, { duration: 0.5, ease: 'easeOut' });
             controlsRef.current = animate(rotation, rotation.get() + 360, {
@@ -110,7 +119,7 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
     }, [spinning, targetId, segments]);
 
     return (
-        <div className="relative mx-auto w-full max-w-[530px]" role="img" aria-label="Točak sreće nadležnosti">
+        <div className={`relative mx-auto ${className}`} role="img" aria-label="Točak sreće nadležnosti">
             {/* stage glow behind the prop */}
             <div
                 className="absolute inset-[-12%] rounded-full transition-opacity duration-500"

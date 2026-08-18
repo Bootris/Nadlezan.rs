@@ -12,6 +12,7 @@ use Prism\Prism\Enums\Provider;
 use Prism\Prism\Facades\Prism;
 use Prism\Prism\Schema\ObjectSchema;
 use Prism\Prism\Schema\StringSchema;
+use Prism\Prism\ValueObjects\Media\Image;
 
 /**
  * Claude is used for SELECTION ONLY — it classifies free text into a seeded
@@ -57,6 +58,64 @@ class ClaudeResolver
             });
         } catch (\Throwable $e) {
             Log::warning('ClaudeResolver::classify failed', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        if (! is_array($result) || ! isset($result['slug'])) {
+            return null;
+        }
+
+        $slug = $result['slug'];
+        $type = in_array($slug, [null, '', 'null'], true)
+            ? null
+            : $types->firstWhere('slug', $slug); // selection only: unknown slug -> null
+
+        return [
+            'object_type' => $type,
+            'reasoning' => $result['reasoning'] ?? null,
+        ];
+    }
+
+    /**
+     * Photo (optionally with extra text) -> object type from the provided list.
+     * Same contract as classify(): selection only, null = AI unavailable/failed.
+     *
+     * @return array{object_type: ?ObjectType, reasoning: ?string}|null
+     */
+    public function classifyPhoto(string $absolutePath, ?string $extraText = null): ?array
+    {
+        if (! $this->available()) {
+            return null;
+        }
+
+        $types = ObjectType::query()->where('active', true)->get();
+
+        $text = 'Priložena je fotografija objekta.';
+        if (filled($extraText)) {
+            $text .= ' '.trim($extraText);
+        }
+
+        try {
+            $cacheKey = 'ai:classify-photo:'.sha1_file($absolutePath);
+
+            $result = Cache::remember($cacheKey, config('nadlezan.ai_cache_ttl'), function () use ($absolutePath, $text, $types) {
+                $schema = new ObjectSchema('classification', 'Izbor tipa objekta', [
+                    new StringSchema('slug', 'Slug izabranog tipa iz liste, ili "null" ako nijedan ne odgovara'),
+                    new StringSchema('reasoning', 'Jedna rečenica objašnjenja na srpskom'),
+                ], ['slug', 'reasoning']);
+
+                $response = Prism::structured()
+                    ->using(Provider::Anthropic, config('nadlezan.ai_model'))
+                    ->withSchema($schema)
+                    ->withSystemPrompt(ClassifyPrompt::system())
+                    ->withPrompt(ClassifyPrompt::user($text, $types), [Image::fromLocalPath($absolutePath)])
+                    ->asStructured();
+
+                return $response->structured;
+            });
+        } catch (\Throwable $e) {
+            Log::warning('ClaudeResolver::classifyPhoto failed', ['error' => $e->getMessage()]);
 
             return null;
         }

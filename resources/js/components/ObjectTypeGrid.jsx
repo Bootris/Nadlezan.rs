@@ -1,6 +1,6 @@
 export default function ObjectTypeGrid({ types, selected, onSelect, disabled }) {
     return (
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {types.map((type) => {
                 const isActive = selected?.id === type.id;
                 return (
@@ -10,18 +10,18 @@ export default function ObjectTypeGrid({ types, selected, onSelect, disabled }) 
                         disabled={disabled}
                         onClick={() => onSelect(isActive ? null : type)}
                         aria-pressed={isActive}
-                        className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-center transition-all
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-center transition-all duration-150
                             focus-visible:outline-2 focus-visible:outline-marquee disabled:opacity-40
                             ${
                                 isActive
-                                    ? 'border-marquee bg-marquee/15 text-marquee shadow-[0_0_20px_rgb(255_197_61/0.25)]'
-                                    : 'border-kulisa-2 bg-kulisa hover:border-sivo text-svetlo'
+                                    ? '-rotate-1 border-marquee bg-marquee/15 text-marquee shadow-[0_0_24px_rgb(255_197_61/0.3)]'
+                                    : 'border-kulisa-2 bg-kulisa text-svetlo hover:-translate-y-0.5 hover:border-sivo'
                             }`}
                     >
                         <span className="text-2xl" aria-hidden="true">
                             {type.icon}
                         </span>
-                        <span className="text-[11px] leading-tight font-medium">{type.name_sr}</span>
+                        <span className="text-[11px] font-medium leading-tight">{type.name_sr}</span>
                     </button>
                 );
             })}

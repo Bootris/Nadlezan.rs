@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
-import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
+import { animate, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 
 const COLORS = ['#ffc53d', '#e4572e', '#3aafb9', '#7768ae', '#76b041', '#f18701'];
-const SIZE = 340;
+const SIZE = 360;
 const CX = SIZE / 2;
-const R = SIZE / 2 - 6;
-const LABEL_R = R * 0.62;
+const RIM = SIZE / 2 - 4; // brass ring center line
+const R = SIZE / 2 - 16; // segment radius
+const LABEL_R = R * 0.63;
+const BULBS = 16;
 
 const point = (angleDeg, radius) => {
     const rad = (angleDeg * Math.PI) / 180;
@@ -19,12 +21,15 @@ function segmentPath(startAngle, endAngle) {
     return `M ${CX} ${CX} L ${x1} ${y1} A ${R} ${R} 0 ${largeArc} 1 ${x2} ${y2} Z`;
 }
 
-function truncate(name, max = 16) {
+function truncate(name, max = 15) {
     return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
 export default function Wheel({ segments, spinning, targetId, onLanded }) {
     const rotation = useMotionValue(0);
+    const scale = useMotionValue(1);
+    const pointerRaw = useMotionValue(0);
+    const pointerAngle = useSpring(pointerRaw, { stiffness: 900, damping: 17 });
     const controlsRef = useRef(null);
     const audioRef = useRef(null);
     const lastTickIndex = useRef(0);
@@ -34,6 +39,8 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
     const segAngle = 360 / count;
 
     const tick = () => {
+        pointerRaw.set(-17);
+        setTimeout(() => pointerRaw.set(0), 45);
         try {
             audioRef.current ??= new (window.AudioContext || window.webkitAudioContext)();
             const ctx = audioRef.current;
@@ -68,7 +75,7 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
 
             const delta = ((((-targetMid - current) % 360) + 360) % 360) + 4 * 360;
             controlsRef.current = animate(rotation, current + delta, {
-                duration: 3.4,
+                duration: 3.6,
                 ease: [0.12, 0.8, 0.15, 1],
                 onUpdate: (value) => {
                     const idx = Math.floor((((-value % 360) + 360) % 360) / segAngle);
@@ -77,15 +84,21 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
                         tick();
                     }
                 },
-                onComplete: () => onLanded?.(),
+                onComplete: () => {
+                    // landing pop — the wheel "wins"
+                    animate(scale, [1.06, 1.13, 1], { duration: 0.55, ease: 'easeOut' });
+                    onLanded?.();
+                },
             });
         } else if (spinning && !reducedMotion) {
+            animate(scale, 1.06, { duration: 0.5, ease: 'easeOut' });
             controlsRef.current = animate(rotation, rotation.get() + 360, {
                 duration: 0.65,
                 ease: 'linear',
                 repeat: Infinity,
             });
         } else if (!spinning) {
+            animate(scale, 1, { duration: 0.4, ease: 'easeOut' });
             const current = rotation.get();
             if (current % 360 !== 0 && !reducedMotion) {
                 controlsRef.current = animate(rotation, current + 40, { duration: 0.6, ease: 'easeOut' });
@@ -97,31 +110,21 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
     }, [spinning, targetId, segments]);
 
     return (
-        <div className="relative mx-auto w-full max-w-[380px]" role="img" aria-label="Točak sreće nadležnosti">
-            {/* marquee bulbs */}
-            <div className="absolute inset-0" aria-hidden="true">
-                {Array.from({ length: 12 }).map((_, i) => (
-                    <span
-                        key={i}
-                        className="bulb absolute left-1/2 top-1/2 h-2.5 w-2.5 rounded-full bg-marquee shadow-[0_0_10px_rgb(255_197_61/0.9)]"
-                        style={{
-                            transform: `translate(-50%, -50%) rotate(${i * 30}deg) translateY(calc(-50% - 174px))`,
-                            animationDelay: `${(i % 4) * 0.27}s`,
-                        }}
-                    />
-                ))}
-            </div>
-
-            {/* pointer */}
+        <div className="relative mx-auto w-full max-w-[400px]" role="img" aria-label="Točak sreće nadležnosti">
+            {/* stage glow behind the prop */}
             <div
-                className="absolute left-1/2 -top-1 z-10 h-7 w-7 -translate-x-1/2 bg-cinnabar drop-shadow-lg"
-                style={{ clipPath: 'polygon(0 0, 100% 0, 50% 100%)' }}
+                className="absolute inset-[-12%] rounded-full transition-opacity duration-500"
+                style={{
+                    background: 'radial-gradient(circle, rgb(255 197 61 / 0.16), transparent 62%)',
+                    opacity: spinning ? 1 : 0.55,
+                }}
                 aria-hidden="true"
             />
 
-            <motion.div style={{ rotate: rotation }} className="aspect-square w-full p-3">
-                <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full">
-                    <circle cx={CX} cy={CX} r={R + 4} fill="#171331" />
+            {/* rotating disc */}
+            <motion.div style={{ rotate: rotation, scale }} className="aspect-square w-full p-[7%]">
+                <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full drop-shadow-[0_16px_30px_rgb(0_0_0/0.45)]">
+                    <circle cx={CX} cy={CX} r={R + 5} fill="#120e26" />
                     {segments.map((segment, i) => {
                         const start = i * segAngle;
                         const end = (i + 1) * segAngle;
@@ -133,7 +136,7 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
                                 <path
                                     d={segmentPath(start, end)}
                                     fill={COLORS[i % COLORS.length]}
-                                    stroke="#171331"
+                                    stroke="#120e26"
                                     strokeWidth="2"
                                 />
                                 <text
@@ -142,8 +145,8 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
                                     transform={`rotate(${mid + flip} ${lx} ${ly})`}
                                     textAnchor="middle"
                                     dominantBaseline="middle"
-                                    fill="#171331"
-                                    fontSize={count > 8 ? 10 : 12}
+                                    fill="#120e26"
+                                    fontSize={count > 8 ? 10 : 11.5}
                                     fontWeight="700"
                                     fontFamily="var(--font-sans)"
                                 >
@@ -152,17 +155,60 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
                             </g>
                         );
                     })}
-                    <circle cx={CX} cy={CX} r={26} fill="#171331" stroke="#ffc53d" strokeWidth="3" />
+                    <circle cx={CX} cy={CX} r={30} fill="#120e26" stroke="var(--color-marquee)" strokeWidth="3" />
                     <text
                         x={CX}
-                        y={CX + 1}
+                        y={CX + 2}
                         textAnchor="middle"
                         dominantBaseline="middle"
-                        fontSize="16"
+                        fontSize="22"
+                        fontWeight="800"
+                        fontFamily="var(--font-display)"
+                        fill="var(--color-marquee)"
                         aria-hidden="true"
                     >
-                        🎡
+                        ?!
                     </text>
+                </svg>
+            </motion.div>
+
+            {/* static brass rim + marquee bulbs (do not rotate) */}
+            <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+                <defs>
+                    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stopColor="#e8b64c" />
+                        <stop offset="0.5" stopColor="#c9922a" />
+                        <stop offset="1" stopColor="#8f6314" />
+                    </linearGradient>
+                </defs>
+                <circle cx={CX} cy={CX} r={RIM - 5} fill="none" stroke="url(#brass)" strokeWidth="11" />
+                <circle cx={CX} cy={CX} r={RIM - 10.5} fill="none" stroke="rgb(0 0 0 / 0.35)" strokeWidth="1" />
+                {Array.from({ length: BULBS }).map((_, i) => {
+                    const [bx, by] = point((i * 360) / BULBS, RIM - 5);
+                    return (
+                        <circle
+                            key={i}
+                            className={spinning ? 'bulb bulb-fast' : 'bulb'}
+                            style={{ animationDelay: `${(i % 4) * 0.26}s` }}
+                            cx={bx}
+                            cy={by}
+                            r="4"
+                            fill="#ffe9a8"
+                            filter="drop-shadow(0 0 6px rgb(255 197 61 / 0.9))"
+                        />
+                    );
+                })}
+            </svg>
+
+            {/* flapper pointer — kicks on every segment */}
+            <motion.div
+                className="absolute left-1/2 top-[1.5%] z-10 -ml-[14px] origin-top"
+                style={{ rotate: pointerAngle }}
+                aria-hidden="true"
+            >
+                <svg width="28" height="40" viewBox="0 0 28 40">
+                    <path d="M14 40 L1 8 A13 13 0 1 1 27 8 Z" fill="var(--color-cinnabar)" stroke="#120e26" strokeWidth="2" />
+                    <circle cx="14" cy="11" r="4.5" fill="#120e26" />
                 </svg>
             </motion.div>
         </div>

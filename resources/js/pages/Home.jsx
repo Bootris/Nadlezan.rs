@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Head } from '@inertiajs/react';
 import confetti from 'canvas-confetti';
 import Layout from '../components/Layout';
@@ -9,18 +9,32 @@ import ResultCard from '../components/ResultCard';
 
 const PLACEHOLDER_SEGMENTS = Array.from({ length: 6 }, (_, i) => ({ id: -(i + 1), short_name: '???' }));
 
-export default function Home({ objectTypes, institutionCount }) {
+export default function Home({ objectTypes, institutions = [], institutionCount }) {
     const [mode, setMode] = useState('picker');
     const [selectedType, setSelectedType] = useState(null);
     const [text, setText] = useState('');
+    const [address, setAddress] = useState('');
+    const [photo, setPhoto] = useState(null);
+    const [photoPreview, setPhotoPreview] = useState(null);
     const [position, setPosition] = useState(null);
     const [phase, setPhase] = useState('idle'); // idle | spinning | landed | norule
     const [result, setResult] = useState(null);
     const [error, setError] = useState(null);
     const resultRef = useRef(null);
+    const fileInputRef = useRef(null);
 
     const busy = phase === 'spinning';
-    const canSubmit = mode === 'picker' ? selectedType !== null : text.trim().length > 2;
+    const canSubmit = mode === 'picker' ? selectedType !== null : text.trim().length > 2 || photo !== null;
+
+    const idleSegments = institutions.length >= 4 ? institutions.slice(0, 8) : PLACEHOLDER_SEGMENTS;
+
+    useEffect(() => () => photoPreview && URL.revokeObjectURL(photoPreview), [photoPreview]);
+
+    const pickPhoto = (file) => {
+        if (photoPreview) URL.revokeObjectURL(photoPreview);
+        setPhoto(file ?? null);
+        setPhotoPreview(file ? URL.createObjectURL(file) : null);
+    };
 
     const fireConfetti = () => {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -36,19 +50,20 @@ export default function Home({ objectTypes, institutionCount }) {
         setPhase('spinning');
 
         try {
-            const { data } = await window.axios.post('/api/resolve', {
-                object_type_slug: mode === 'picker' ? selectedType.slug : null,
-                text: mode === 'text' ? text : null,
-                lat: position?.[0] ?? null,
-                lng: position?.[1] ?? null,
-            });
-
-            if (data.resolved) {
-                setResult(data); // wheel decelerates onto the target, onLanded flips the phase
-            } else {
-                setResult(data);
-                setPhase('norule');
+            const payload = new FormData();
+            if (mode === 'picker' && selectedType) payload.append('object_type_slug', selectedType.slug);
+            if (mode === 'text' && text.trim()) payload.append('text', text.trim());
+            if (mode === 'text' && photo) payload.append('photo', photo);
+            if (address.trim()) payload.append('address', address.trim());
+            if (position) {
+                payload.append('lat', position[0]);
+                payload.append('lng', position[1]);
             }
+
+            const { data } = await window.axios.post('/api/resolve', payload);
+
+            setResult(data);
+            if (!data.resolved) setPhase('norule');
         } catch (err) {
             const messages = err.response?.data?.errors;
             setError(
@@ -69,6 +84,7 @@ export default function Home({ objectTypes, institutionCount }) {
         setResult(null);
         setSelectedType(null);
         setText('');
+        pickPhoto(null);
         setError(null);
     };
 
@@ -77,43 +93,54 @@ export default function Home({ objectTypes, institutionCount }) {
             <Head title="Ko je bre nadležan?!" />
 
             <section className="mx-auto max-w-6xl px-4 pt-10 sm:pt-16">
-                <h1 className="font-display text-4xl sm:text-6xl font-extrabold leading-[1.05] tracking-tight">
+                <p className="polje mb-4">Javni servis · pilot: Niš</p>
+                <h1 className="naslov text-5xl leading-[1.02] sm:text-7xl">
                     KO JE BRE
                     <br />
-                    <span className="text-marquee">NADLEŽAN?!</span>
+                    <span className="plate">NADLEŽAN?!</span>
                 </h1>
-                <p className="mt-4 max-w-xl text-sivo">
-                    Polomljena klupa, mrak na banderi, rupa do centra Zemlje? Izaberi šta je pokvareno —
-                    točak sreće ti kaže <span className="text-svetlo">koja od {institutionCount} institucija</span>{' '}
-                    to treba da popravi, i po kom propisu.
+                <p className="mt-6 max-w-xl text-lg text-sivo">
+                    Polomljena klupa, mrak na banderi, rupa do centra Zemlje? Prijavi šta je pokvareno —
+                    točak sreće kaže <span className="text-svetlo">koja od {institutionCount} institucija</span>{' '}
+                    to popravlja, i po kom propisu.
                 </p>
             </section>
 
-            <section className="mx-auto mt-10 grid max-w-6xl gap-10 px-4 lg:grid-cols-[1fr_400px] lg:items-start">
+            <section className="mx-auto mt-12 grid max-w-6xl gap-10 px-4 lg:grid-cols-[1fr_420px] lg:items-start">
+                {/* the prop comes first on mobile — it IS the show */}
+                <div className="order-first lg:order-last lg:sticky lg:top-8">
+                    <Wheel
+                        segments={result?.wheel?.segments ?? idleSegments}
+                        spinning={phase === 'spinning'}
+                        targetId={phase !== 'norule' ? (result?.wheel?.target_segment_id ?? null) : null}
+                        onLanded={onLanded}
+                    />
+                    <p className="mt-4 text-center font-mono text-xs tracking-widest text-sivo uppercase">
+                        {phase === 'spinning' ? 'Točak odlučuje…' : phase === 'idle' ? 'Točak čeka tvoj problem' : ' '}
+                    </p>
+                </div>
+
                 <div className={busy ? 'pointer-events-none opacity-60 transition-opacity' : 'transition-opacity'}>
+                    {/* POLJE 01 — predmet */}
+                    <p className="polje mb-3">Polje 01 — Šta je pokvareno?</p>
                     <div className="mb-4 flex gap-2 text-sm" role="tablist" aria-label="Način unosa">
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={mode === 'picker'}
-                            onClick={() => setMode('picker')}
-                            className={`rounded-lg px-4 py-2 font-semibold transition-colors ${
-                                mode === 'picker' ? 'bg-marquee text-studio' : 'bg-kulisa text-sivo hover:text-svetlo'
-                            }`}
-                        >
-                            Izaberi tip
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={mode === 'text'}
-                            onClick={() => setMode('text')}
-                            className={`rounded-lg px-4 py-2 font-semibold transition-colors ${
-                                mode === 'text' ? 'bg-marquee text-studio' : 'bg-kulisa text-sivo hover:text-svetlo'
-                            }`}
-                        >
-                            Opiši svojim rečima
-                        </button>
+                        {[
+                            ['picker', 'Izaberi tip'],
+                            ['text', 'Opiši ili slikaj'],
+                        ].map(([value, label]) => (
+                            <button
+                                key={value}
+                                type="button"
+                                role="tab"
+                                aria-selected={mode === value}
+                                onClick={() => setMode(value)}
+                                className={`rounded-lg px-4 py-2 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-marquee ${
+                                    mode === value ? 'bg-marquee text-studio' : 'bg-kulisa text-sivo hover:text-svetlo'
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
 
                     {mode === 'picker' ? (
@@ -124,20 +151,62 @@ export default function Home({ objectTypes, institutionCount }) {
                             disabled={busy}
                         />
                     ) : (
-                        <textarea
-                            value={text}
-                            onChange={(e) => setText(e.target.value)}
-                            rows={3}
-                            maxLength={500}
-                            placeholder="npr. „kod mene u ulici tri dana ne radi sijalica na banderi“"
-                            className="w-full rounded-xl border border-kulisa-2 bg-kulisa p-4 text-svetlo placeholder:text-sivo/60 focus:border-marquee focus:outline-none"
-                        />
+                        <div className="space-y-3">
+                            <textarea
+                                value={text}
+                                onChange={(e) => setText(e.target.value)}
+                                rows={3}
+                                maxLength={500}
+                                placeholder="npr. „česma na bulevaru tri dana ne radi“"
+                                className="salter w-full p-4 text-svetlo placeholder:text-sivo/60 focus:outline-none"
+                            />
+                            <div className="flex items-center gap-3">
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={(e) => pickPhoto(e.target.files?.[0])}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    className="salter px-4 py-2 text-sm text-svetlo hover:border-marquee transition-colors"
+                                >
+                                    📷 {photo ? 'Promeni sliku' : 'Dodaj sliku objekta'}
+                                </button>
+                                {photoPreview && (
+                                    <span className="relative">
+                                        <img
+                                            src={photoPreview}
+                                            alt="Pregled priložene fotografije"
+                                            className="h-14 w-14 rounded-lg border border-kulisa-2 object-cover"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => pickPhoto(null)}
+                                            aria-label="Ukloni sliku"
+                                            className="absolute -right-2 -top-2 grid h-5 w-5 place-items-center rounded-full bg-cinnabar text-[10px] font-bold text-white"
+                                        >
+                                            ✕
+                                        </button>
+                                    </span>
+                                )}
+                            </div>
+                        </div>
                     )}
 
-                    <div className="mt-5">
-                        <p className="mb-2 text-sm font-semibold text-svetlo">Gde je problem?</p>
-                        <LocationPicker position={position} onChange={setPosition} disabled={busy} />
-                    </div>
+                    {/* POLJE 02 — lokacija */}
+                    <p className="polje mb-3 mt-8">Polje 02 — Gde se nalazi?</p>
+                    <input
+                        type="text"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        maxLength={255}
+                        placeholder="Adresa, npr. „Bulevar Nemanjića 25“ (nije obavezno)"
+                        className="salter mb-3 w-full px-4 py-3 text-svetlo placeholder:text-sivo/60 focus:outline-none"
+                    />
+                    <LocationPicker position={position} onChange={setPosition} disabled={busy} />
 
                     {error && (
                         <p className="mt-4 rounded-lg border border-cinnabar/50 bg-cinnabar/10 px-4 py-3 text-sm text-[#ffb4a0]">
@@ -149,34 +218,24 @@ export default function Home({ objectTypes, institutionCount }) {
                         type="button"
                         onClick={spin}
                         disabled={!canSubmit || busy}
-                        className="mt-6 w-full rounded-xl bg-marquee px-6 py-4 font-display text-xl font-extrabold uppercase tracking-wide text-studio shadow-[0_8px_30px_rgb(255_197_61/0.35)] transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-40 disabled:shadow-none disabled:hover:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marquee"
+                        className="mt-8 w-full rounded-xl bg-marquee px-6 py-4 font-display text-xl font-extrabold uppercase tracking-wide text-studio shadow-[0_8px_30px_rgb(255_197_61/0.35)] transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:bg-kulisa disabled:text-sivo disabled:shadow-none disabled:hover:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marquee"
                     >
                         {busy ? 'Točak se vrti…' : '🎡 Zavrti točak'}
                     </button>
                 </div>
-
-                <div>
-                    <Wheel
-                        segments={result?.wheel?.segments ?? PLACEHOLDER_SEGMENTS}
-                        spinning={phase === 'spinning'}
-                        targetId={phase !== 'norule' ? (result?.wheel?.target_segment_id ?? null) : null}
-                        onLanded={onLanded}
-                    />
-                    {phase === 'idle' && (
-                        <p className="mt-3 text-center text-xs text-sivo">Točak čeka tvoj problem.</p>
-                    )}
-                </div>
             </section>
 
-            <section ref={resultRef} className="mx-auto max-w-6xl px-4 pt-10">
-                {phase === 'landed' && result && <ResultCard result={result} onReset={reset} />}
+            <section ref={resultRef} className="mx-auto max-w-6xl px-4 pt-12">
+                {phase === 'landed' && result && (
+                    <ResultCard result={result} onReset={reset} photoPreview={photoPreview} />
+                )}
 
                 {phase === 'norule' && result && (
-                    <div className="papir mx-auto max-w-xl rounded-lg p-6 sm:p-8">
+                    <div className="papir papir-receipt mx-auto max-w-xl rounded-b-lg p-6 sm:p-8">
                         <p className="font-mono text-xs uppercase tracking-widest text-tinta/60">
                             Zabeleženo br. {result.lookup_id}
                         </p>
-                        <h2 className="mt-2 font-display text-2xl font-extrabold text-tinta">
+                        <h2 className="naslov mt-2 text-2xl text-tinta" style={{ textShadow: 'none' }}>
                             Ni točak još ne zna. 🫠
                         </h2>
                         <p className="mt-2 text-sm text-tinta/80">{result.message}</p>

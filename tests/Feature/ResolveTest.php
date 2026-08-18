@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Lookup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ResolveTest extends TestCase
@@ -78,6 +80,71 @@ class ResolveTest extends TestCase
     {
         $this->postJson('/api/resolve', ['lat' => 43.3, 'lng' => 21.9])
             ->assertUnprocessable();
+    }
+
+    public function test_address_round_trips_to_response_and_lookup_row(): void
+    {
+        $response = $this->postJson('/api/resolve', [
+            'object_type_slug' => 'klupa',
+            'address' => 'Bulevar Nemanjića 25',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('resolved', true)
+            ->assertJsonPath('address', 'Bulevar Nemanjića 25');
+
+        $this->assertSame(
+            'Bulevar Nemanjića 25',
+            Lookup::find($response->json('lookup_id'))->address,
+        );
+    }
+
+    public function test_rule_hint_is_first_sentence_of_rule_notes(): void
+    {
+        $this->postJson('/api/resolve', ['object_type_slug' => 'klupa'])
+            ->assertOk()
+            ->assertJsonPath('resolved', true)
+            ->assertJsonPath('rule_hint', 'Parkovski mobilijar');
+    }
+
+    public function test_rule_hint_is_null_for_boilerplate_notes(): void
+    {
+        $this->postJson('/api/resolve', ['object_type_slug' => 'kanta-kontejner'])
+            ->assertOk()
+            ->assertJsonPath('resolved', true)
+            ->assertJsonPath('rule_hint', null);
+    }
+
+    public function test_photo_with_slug_resolves_via_rule_engine_and_stores_photo(): void
+    {
+        Storage::fake();
+
+        $response = $this->post('/api/resolve', [
+            'object_type_slug' => 'fontana-cesma',
+            'photo' => UploadedFile::fake()->image('cesma.jpg'),
+        ], ['Accept' => 'application/json']);
+
+        $response->assertOk()
+            ->assertJsonPath('resolved', true)
+            ->assertJsonPath('used_ai', false)
+            ->assertJsonPath('institution.short_name', 'JKP Naissus');
+
+        $lookup = Lookup::find($response->json('lookup_id'));
+        $this->assertSame('picker', $lookup->input_type);
+        $this->assertNotNull($lookup->photo_path);
+        Storage::assertExists($lookup->photo_path);
+    }
+
+    public function test_photo_only_without_ai_key_returns_photo_validation_error(): void
+    {
+        config(['prism.providers.anthropic.api_key' => '']);
+        Storage::fake();
+
+        $this->post('/api/resolve', [
+            'photo' => UploadedFile::fake()->image('bandera.jpg'),
+        ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['photo']);
     }
 
     public function test_feedback_is_stored(): void

@@ -15,7 +15,8 @@ class PagesTest extends TestCase
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('objectTypes', false);
+            ->assertSee('objectTypes', false)
+            ->assertSee('institutions', false);
     }
 
     public function test_stats_and_static_pages_render(): void

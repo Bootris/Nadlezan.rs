@@ -3,16 +3,17 @@
 
 @theme {
     /* "Komunalni game show": TV-studio night + bureaucrat paper */
-    --color-studio: #201a40; /* page background */
-    --color-kulisa: #2b2455; /* raised surfaces */
-    --color-kulisa-2: #383063; /* borders, hover */
+    --color-studio: #17132e; /* page background */
+    --color-kulisa: #251e4d; /* raised surfaces */
+    --color-kulisa-2: #37306b; /* borders, hover */
     --color-marquee: #ffc53d; /* bulb yellow, primary accent */
-    --color-cinnabar: #e4572e; /* wheel red */
+    --color-zlato: #c9922a; /* brass wheel rim */
+    --color-cinnabar: #e4572e; /* wheel red, errors */
     --color-pecat: #c22f2f; /* stamp red */
     --color-papir: #f6f1e5; /* result-card paper */
     --color-tinta: #2a2440; /* ink on paper */
-    --color-svetlo: #edeaf7; /* text on dark */
-    --color-sivo: #9a93b8; /* muted text on dark */
+    --color-svetlo: #efecfa; /* text on dark */
+    --color-sivo: #a09ac2; /* muted text on dark */
 
     --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
     --font-sans: 'Instrument Sans', system-ui, sans-serif;
@@ -20,9 +21,44 @@
 }
 
 body {
-    background: var(--color-studio);
+    background:
+        radial-gradient(90rem 50rem at 50% -20rem, rgb(59 48 107 / 0.55), transparent 60%),
+        radial-gradient(60rem 40rem at 85% 110%, rgb(228 87 46 / 0.07), transparent 60%),
+        var(--color-studio);
     color: var(--color-svetlo);
     font-family: var(--font-sans);
+    min-height: 100vh;
+}
+
+/* Display headline: layered offset print */
+.naslov {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    text-shadow: 0 4px 0 rgb(0 0 0 / 0.35);
+}
+
+/* Tilted marquee plate behind the punchline word */
+.plate {
+    display: inline-block;
+    background: var(--color-marquee);
+    color: var(--color-studio);
+    padding: 0 0.18em;
+    transform: rotate(-1.5deg);
+    box-shadow:
+        0 6px 0 rgb(0 0 0 / 0.35),
+        0 0 42px rgb(255 197 61 / 0.35);
+    text-shadow: none;
+}
+
+/* Bureaucratic form-field label */
+.polje {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-marquee);
 }
 
 /* Official-document paper for the result card */
@@ -31,12 +67,28 @@ body {
         repeating-linear-gradient(0deg, transparent 0 26px, rgb(42 36 64 / 0.045) 26px 27px),
         var(--color-papir);
     color: var(--color-tinta);
-    box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
+    box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
+}
+
+/* Receipt zigzag along the paper's top edge */
+.papir-receipt {
+    position: relative;
+    margin-top: 12px;
+}
+.papir-receipt::before {
+    content: '';
+    position: absolute;
+    top: -11px;
+    left: 0;
+    right: 0;
+    height: 12px;
+    background:
+        linear-gradient(-45deg, transparent 8.5px, var(--color-papir) 0) 0 0 / 16px 16px repeat-x,
+        linear-gradient(45deg, transparent 8.5px, var(--color-papir) 0) 8px 0 / 16px 16px repeat-x;
 }
 
 /* Round red stamp — drawn in CSS, deliberately slightly crooked */
 .pecat {
-    position: absolute;
     width: 7.5rem;
     height: 7.5rem;
     border: 3px double var(--color-pecat);
@@ -50,23 +102,35 @@ body {
     font-size: 0.72rem;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    transform: rotate(-12deg);
-    opacity: 0.85;
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.82 0.1'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
     mask-size: cover;
     pointer-events: none;
 }
 
-/* Marquee bulbs around the wheel rim */
+/* Marquee bulbs (SVG circles on the wheel rim) */
 @keyframes bulb-chase {
-    0%, 100% { opacity: 0.35; }
+    0%, 100% { opacity: 0.3; }
     50% { opacity: 1; }
 }
 .bulb {
     animation: bulb-chase 1.1s ease-in-out infinite;
 }
+.bulb-fast {
+    animation-duration: 0.45s;
+}
 @media (prefers-reduced-motion: reduce) {
-    .bulb { animation: none; opacity: 0.8; }
+    .bulb, .bulb-fast { animation: none; opacity: 0.85; }
+}
+
+/* Form controls on dark */
+.salter {
+    background: var(--color-kulisa);
+    border: 1px solid var(--color-kulisa-2);
+    border-radius: 0.9rem;
+}
+.salter:focus-within {
+    border-color: var(--color-marquee);
+    box-shadow: 0 0 0 3px rgb(255 197 61 / 0.15);
 }
 
 /* Leaflet inside a dark UI */

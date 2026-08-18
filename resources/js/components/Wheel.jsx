@@ -29,7 +29,7 @@ export default function Wheel({ segments, spinning, targetId, onLanded, classNam
     const rotation = useMotionValue(0);
     const scale = useMotionValue(1);
     const pointerRaw = useMotionValue(0);
-    const pointerAngle = useSpring(pointerRaw, { stiffness: 900, damping: 17 });
+    const pointerAngle = useSpring(pointerRaw, { stiffness: 650, damping: 13 });
     const controlsRef = useRef(null);
     const audioRef = useRef(null);
     const lastTickIndex = useRef(0);
@@ -213,15 +213,35 @@ export default function Wheel({ segments, spinning, targetId, onLanded, classNam
                 })}
             </svg>
 
-            {/* flapper pointer — kicks on every segment */}
+            {/* flapper pointer — a proper game-show teardrop, pivoting on its rivet, kicks on every segment */}
             <motion.div
-                className="absolute left-1/2 top-[1.5%] z-10 -ml-[14px] origin-top"
-                style={{ rotate: pointerAngle }}
+                className="absolute left-1/2 z-10"
+                style={{
+                    rotate: pointerAngle,
+                    width: '13%', // scales with the wheel
+                    marginLeft: '-6.5%',
+                    top: '-0.5%',
+                    transformOrigin: '50% 27%', // pivot on the rivet
+                }}
                 aria-hidden="true"
             >
-                <svg width="28" height="40" viewBox="0 0 28 40">
-                    <path d="M14 40 L1 8 A13 13 0 1 1 27 8 Z" fill="var(--color-cinnabar)" stroke="#120e26" strokeWidth="2" />
-                    <circle cx="14" cy="11" r="4.5" fill="#120e26" />
+                <svg width="100%" viewBox="0 0 44 66" className="drop-shadow-[0_5px_8px_rgb(0_0_0/0.55)]">
+                    <defs>
+                        <linearGradient id="flapper" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stopColor="#ff8a5c" />
+                            <stop offset="0.45" stopColor="#e4572e" />
+                            <stop offset="1" stopColor="#a83318" />
+                        </linearGradient>
+                    </defs>
+                    <path
+                        d="M22 64 C15 45 4 31 4 18.5 A18 18 0 1 1 40 18.5 C40 31 29 45 22 64 Z"
+                        fill="url(#flapper)"
+                        stroke="#120e26"
+                        strokeWidth="2.5"
+                        strokeLinejoin="round"
+                    />
+                    <circle cx="22" cy="18" r="6.5" fill="#120e26" />
+                    <circle cx="19.5" cy="11.5" r="3.5" fill="rgb(255 255 255 / 0.35)" />
                 </svg>
             </motion.div>
         </div>

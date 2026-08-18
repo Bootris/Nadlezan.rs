@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Javni preview link za kolege: ./share   (gašenje: Ctrl+C)
+# Otvara Cloudflare quick tunnel (bez naloga) ka lokalnom app serveru i ispiše
+# https://….trycloudflare.com link. Dok tunel radi, sajt (i tebi lokalno) služi
+# produkcijske build assete — Vite hot reload je pauziran, jer dev server na
+# localhost:5173 nije dostupan gostima.
+set -e
+cd "$(dirname "$0")"
+
+PORT=$(cut -d' ' -f2 storage/logs/dev.pid 2>/dev/null || true)
+PORT=${PORT:-8001}
+
+if ! curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/up"; then
+    echo "⚠️  App server ne radi na portu $PORT — prvo pokreni ./start"
+    exit 1
+fi
+
+echo "📦 Build produkcijskih asseta…"
+npm run build >/dev/null
+
+# Sakrij Vite hot fajl da Laravel služi build assete; vrati ga po izlasku.
+RESTORE_HOT=0
+if [ -f public/hot ]; then
+    mv public/hot public/hot.paused
+    RESTORE_HOT=1
+fi
+cleanup() {
+    if [ "$RESTORE_HOT" = 1 ] && [ -f public/hot.paused ]; then
+        mv public/hot.paused public/hot
+    fi
+}
+trap cleanup EXIT
+
+# cloudflared binarka (jednokratno preuzimanje, bez sudo)
+CF=cloudflared
+if ! command -v cloudflared >/dev/null 2>&1; then
+    CF=bin/cloudflared
+    if [ ! -x "$CF" ]; then
+        echo "⬇️  Preuzimam cloudflared (jednokratno)…"
+        curl -sL -o "$CF" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+        chmod +x "$CF"
+    fi
+fi
+
+echo "🌍 Otvaram javni tunel ka http://127.0.0.1:$PORT — link se pojavljuje ispod:"
+echo ""
+"$CF" tunnel --url "http://127.0.0.1:$PORT" --no-autoupdate

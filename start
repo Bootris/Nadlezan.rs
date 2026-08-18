@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Jedna komanda za ceo projekat: ./start
+# Diže Postgres (docker), odradi migracije, pa drži app server + Vite dok ne
+# pritisneš Ctrl+C. App server ide preko host PHP-a ako ima pdo_pgsql, inače
+# automatski kroz sail-8.2/app docker image.
+set -e
+cd "$(dirname "$0")"
+
+# Port: uzmi APP_PORT iz okruženja, inače prvi slobodan od 8000 naviše.
+if [ -z "${APP_PORT:-}" ]; then
+    APP_PORT=8000
+    while ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${APP_PORT}$"; do
+        APP_PORT=$((APP_PORT + 1))
+    done
+fi
+
+# ── 1. Postgres ──────────────────────────────────────────────────────────────
+if ! docker ps --format '{{.Names}}' | grep -qx nadlezan-pg; then
+    if docker ps -a --format '{{.Names}}' | grep -qx nadlezan-pg; then
+        docker start nadlezan-pg >/dev/null
+    else
+        docker run -d --name nadlezan-pg --restart unless-stopped \
+            -e POSTGRES_DB=nadlezan -e POSTGRES_USER=nadlezan -e POSTGRES_PASSWORD=nadlezan \
+            -p 127.0.0.1:5432:5432 -v nadlezan-pgdata:/var/lib/postgresql/data postgres:16 >/dev/null
+    fi
+fi
+echo "⏳ Čekam Postgres…"
+until docker exec nadlezan-pg pg_isready -U nadlezan -q 2>/dev/null; do sleep 0.5; done
+
+# ── 2. Zavisnosti (samo ako fale) ────────────────────────────────────────────
+[ -d vendor ] || composer install
+[ -d node_modules ] || npm install
+[ -f .env ] || { cp .env.example .env && php artisan key:generate; }
+
+# ── 3. PHP sa pristupom bazi: host ili docker ───────────────────────────────
+if php -m 2>/dev/null | grep -q pdo_pgsql; then
+    DB_PHP=(php artisan)
+    SERVE=(php artisan serve --host=127.0.0.1 --port="$APP_PORT")
+else
+    echo "ℹ️  Host PHP nema pdo_pgsql — server ide kroz Docker (sudo apt install php8.2-pgsql da ovo preskočiš)."
+    DOCKER_RUN=(docker run --rm -e "WWWUSER=$(id -u)" -e "WWWGROUP=$(id -g)" \
+        --network host -v "$(pwd)":/var/www/html -w /var/www/html sail-8.2/app)
+    DB_PHP=("${DOCKER_RUN[@]}" php artisan)
+    docker rm -f nadlezan-app >/dev/null 2>&1 || true
+    SERVE=(docker run --rm --name nadlezan-app -e "WWWUSER=$(id -u)" -e "WWWGROUP=$(id -g)" \
+        --network host -v "$(pwd)":/var/www/html -w /var/www/html sail-8.2/app \
+        php artisan serve --host=127.0.0.1 --port="$APP_PORT")
+fi
+
+# ── 4. Migracije (idempotentno) ──────────────────────────────────────────────
+"${DB_PHP[@]}" migrate --force
+
+cleanup() { docker rm -f nadlezan-app >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+# ── 5. App server + Vite zajedno (Ctrl+C gasi oba) ──────────────────────────
+echo ""
+echo "🎡 Sajt:  http://localhost:$APP_PORT"
+echo "🛠  Admin: http://localhost:$APP_PORT/admin  (admin@nadlezan.rs / password)"
+echo ""
+npx concurrently -k --names app,vite -c yellow,cyan \
+    "$(printf '%q ' "${SERVE[@]}")" \
+    "npm run dev"

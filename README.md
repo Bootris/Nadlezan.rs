@@ -12,26 +12,21 @@ Laravel 12 · PostgreSQL 16 · Filament v4 (admin) · Inertia v2 + React 19 ·
 Tailwind v4 · motion (točak) · react-leaflet · Prism PHP → Claude (samo
 klasifikacija/izbor, nikad ne izmišlja institucije).
 
-## Pokretanje (dev)
+## Pokretanje (dev) — jedna komanda
 
 ```bash
-# 1. Postgres (Docker, jednom):
-docker run -d --name nadlezan-pg --restart unless-stopped \
-  -e POSTGRES_DB=nadlezan -e POSTGRES_USER=nadlezan -e POSTGRES_PASSWORD=nadlezan \
-  -p 127.0.0.1:5432:5432 -v nadlezan-pgdata:/var/lib/postgresql/data postgres:16
-
-# 2. Zavisnosti + env:
-composer install && npm install
-cp .env.example .env && php artisan key:generate
-# u .env upiši ANTHROPIC_API_KEY=... (bez njega radi sve osim unosa slobodnim tekstom)
-
-# 3. Baza:
-php artisan migrate --seed        # traži pdo_pgsql na hostu (sudo apt install php8.2-pgsql)
-bin/dartisan migrate --seed       # fallback: artisan kroz Docker dok ekstenzije nema
-
-# 4. Dev serveri:
-composer run dev                  # ili: php artisan serve + npm run dev
+./start
 ```
+
+Skripta sama: podigne Postgres kontejner (napravi ga ako ne postoji), sačeka da
+primi konekcije, instalira zavisnosti ako fale, odradi migracije, nađe prvi
+slobodan port od 8000 naviše, pa drži app server + Vite dok ne pritisneš
+Ctrl+C (gasi oba). Ako host PHP nema `pdo_pgsql`, server automatski ide kroz
+Docker (`sail-8.2/app`); posle `sudo apt install php8.2-pgsql` skripta sama
+prelazi na host PHP. Port možeš i da nametneš: `APP_PORT=9000 ./start`.
+
+Prvi put: u `.env` upiši `ANTHROPIC_API_KEY=...` (bez njega radi sve osim unosa
+slobodnim tekstom) i seeduj bazu: `bin/dartisan db:seed`.
 
 - Sajt: http://localhost:8000
 - Admin (Filament): http://localhost:8000/admin — `admin@nadlezan.rs` / `password`

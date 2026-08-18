@@ -185,26 +185,19 @@ class ResolveController extends Controller
     }
 
     /**
-     * Wheel segments: candidate institutions first, padded with other known
-     * institutions to a minimum count so the wheel looks real even when the
-     * rule engine already knows the answer.
+     * Wheel segments: EVERY active institution is on the wheel — that's the
+     * show. Candidates are in the mix, the pointer still lands on the winner.
      */
     private function wheelPayload($candidates, JurisdictionRule $winner): array
     {
         $segments = $candidates->pluck('institution')->unique('id')->values();
 
-        $min = (int) config('nadlezan.wheel_min_segments', 6);
+        $padding = Institution::query()
+            ->where('active', true)
+            ->whereNotIn('id', $segments->pluck('id'))
+            ->get();
 
-        if ($segments->count() < $min) {
-            $padding = Institution::query()
-                ->where('active', true)
-                ->whereNotIn('id', $segments->pluck('id'))
-                ->inRandomOrder()
-                ->limit($min - $segments->count())
-                ->get();
-
-            $segments = $segments->concat($padding)->shuffle()->values();
-        }
+        $segments = $segments->concat($padding)->shuffle()->values();
 
         return [
             'segments' => $segments->map(fn ($i) => [

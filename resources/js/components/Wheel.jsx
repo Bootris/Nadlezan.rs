@@ -21,7 +21,7 @@ function segmentPath(startAngle, endAngle) {
     return `M ${CX} ${CX} L ${x1} ${y1} A ${R} ${R} 0 ${largeArc} 1 ${x2} ${y2} Z`;
 }
 
-function truncate(name, max = 15) {
+function truncate(name, max) {
     return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
@@ -130,7 +130,11 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
                         const end = (i + 1) * segAngle;
                         const mid = start + segAngle / 2;
                         const [lx, ly] = point(mid, LABEL_R);
-                        const flip = mid > 90 && mid < 270 ? 180 : 0;
+                        // with many thin segments the label lies along the radius instead of across it
+                        const radial = count > 10;
+                        const labelRotate = radial
+                            ? mid + (mid > 180 ? 90 : -90)
+                            : mid + (mid > 90 && mid < 270 ? 180 : 0);
                         return (
                             <g key={`${segment.id}-${i}`}>
                                 <path
@@ -142,15 +146,15 @@ export default function Wheel({ segments, spinning, targetId, onLanded }) {
                                 <text
                                     x={lx}
                                     y={ly}
-                                    transform={`rotate(${mid + flip} ${lx} ${ly})`}
+                                    transform={`rotate(${labelRotate} ${lx} ${ly})`}
                                     textAnchor="middle"
                                     dominantBaseline="middle"
                                     fill="#120e26"
-                                    fontSize={count > 8 ? 10 : 11.5}
+                                    fontSize={count > 14 ? 9.5 : count > 8 ? 10 : 11.5}
                                     fontWeight="700"
                                     fontFamily="var(--font-sans)"
                                 >
-                                    {truncate(segment.short_name || segment.name)}
+                                    {truncate(segment.short_name || segment.name, radial ? 20 : 15)}
                                 </text>
                             </g>
                         );

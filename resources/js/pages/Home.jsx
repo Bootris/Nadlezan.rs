@@ -26,7 +26,7 @@ export default function Home({ objectTypes, institutions = [], institutionCount 
     const busy = phase === 'spinning';
     const canSubmit = mode === 'picker' ? selectedType !== null : text.trim().length > 2 || photo !== null;
 
-    const idleSegments = institutions.length >= 4 ? institutions.slice(0, 8) : PLACEHOLDER_SEGMENTS;
+    const idleSegments = institutions.length >= 4 ? institutions : PLACEHOLDER_SEGMENTS;
 
     useEffect(() => () => photoPreview && URL.revokeObjectURL(photoPreview), [photoPreview]);
 

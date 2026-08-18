@@ -218,8 +218,8 @@ export default function Wheel({ segments, spinning, targetId, onLanded, classNam
                 className="absolute left-1/2 z-10"
                 style={{
                     rotate: pointerAngle,
-                    width: '13%', // scales with the wheel
-                    marginLeft: '-6.5%',
+                    width: '10%', // scales with the wheel
+                    marginLeft: '-5%',
                     top: '-0.5%',
                     transformOrigin: '50% 27%', // pivot on the rivet
                 }}

@@ -3,11 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Ai\ClaudeResolver;
+use App\Enums\Confidence;
 use App\Models\Institution;
 use App\Models\JurisdictionRule;
 use App\Models\Lookup;
 use App\Models\ObjectType;
-use App\Models\Zone;
+use App\Models\PracticeReport;
 use App\Services\LocationService;
 use App\Services\RuleEngine;
 use Illuminate\Http\JsonResponse;
@@ -45,6 +46,7 @@ class ResolveController extends Controller
         $lng = isset($data['lng']) ? (float) $data['lng'] : null;
         $address = $data['address'] ?? null;
         $zone = $location->zoneFor($lat, $lng);
+        $street = $location->streetFor($address);
 
         // Photo is stored (and logged) no matter which classification path runs.
         $photoPath = $hasPhoto ? $request->file('photo')->store('lookup-photos') : null;
@@ -84,7 +86,7 @@ class ResolveController extends Controller
         }
 
         // 2. Deterministic rule engine first.
-        $candidates = $engine->candidates($type, $zone);
+        $candidates = $engine->candidates($type, $zone, $street);
 
         if ($candidates->isEmpty()) {
             $lookup = $this->logLookup($inputType, $data, $type, $lat, $lng, null, $usedAi, $aiReasoning, $address, $photoPath);
@@ -99,13 +101,14 @@ class ResolveController extends Controller
             ]);
         }
 
-        $rule = $engine->match($type, $zone);
+        $rule = $engine->match($type, $zone, $street);
 
         // 3. AI only as fallback, selection among existing rules only.
         if (! $rule) {
             $disambiguation = $ai->disambiguate($candidates, [
                 'tip objekta' => $type->name_sr,
                 'zona' => $zone?->name ?? 'nepoznata',
+                'ulica' => $street?->name,
                 'adresa' => $address,
                 'opis korisnika' => $data['text'] ?? null,
             ]);
@@ -122,6 +125,10 @@ class ResolveController extends Controller
 
         $lookup = $this->logLookup($inputType, $data, $type, $lat, $lng, $rule, $usedAi, $aiReasoning, $address, $photoPath);
 
+        $views = $engine->views($candidates);
+        $viewsDisagree = $views['legal'] && $views['practice']
+            && $views['legal']->institution_id !== $views['practice']->institution_id;
+
         return response()->json([
             'lookup_id' => $lookup->id,
             'resolved' => true,
@@ -129,7 +136,9 @@ class ResolveController extends Controller
             'ai_reasoning' => $aiReasoning,
             'object_type' => $this->typePayload($type),
             'zone' => $zone?->name,
+            'street' => $street?->name,
             'address' => $address,
+            'certainty' => $engine->certainty($rule, $candidates),
             'institution' => [
                 'id' => $rule->institution->id,
                 'name' => $rule->institution->name,
@@ -141,13 +150,31 @@ class ResolveController extends Controller
             'legal_basis' => $rule->legal_basis,
             'legal_source_ref' => $rule->legal_source_ref,
             'legal_source_url' => $rule->legal_source_url,
+            'legal_norms' => $rule->legalActs->map(fn ($act) => [
+                'name' => $act->name,
+                'type' => $act->type->value,
+                'type_label' => $act->type->label(),
+                'gazette_ref' => $act->gazette_ref,
+                'url' => $act->url,
+                'article' => $act->pivot->article,
+                'excerpt' => $act->pivot->excerpt,
+                'note' => $act->pivot->note,
+            ])->values()->all(),
             'confidence' => $rule->confidence->value,
             'confidence_label' => $rule->confidence->label(),
             'rule_hint' => $this->ruleHint($rule->notes),
+            'practice_basis' => $rule->practice_basis,
+            'practice_reports' => $this->practiceReportsPayload($type),
+            'legal_says' => $this->viewPayload($views['legal']),
+            'practice_says' => $this->viewPayload($views['practice']),
+            'views_disagree' => $viewsDisagree,
             'contact' => [
                 'phone' => $rule->institution->phone,
                 'email' => $rule->institution->email,
                 'report_url' => $rule->institution->report_url,
+                'director_name' => $rule->institution->director_name,
+                'director_title' => $rule->institution->director_title,
+                'contacts_checked_at' => $rule->institution->contacts_checked_at?->format('d.m.Y.'),
             ],
             'wheel' => $this->wheelPayload($candidates, $rule),
         ]);
@@ -161,6 +188,59 @@ class ResolveController extends Controller
             'slug' => $type->slug,
             'icon' => $type->icon,
         ];
+    }
+
+    /**
+     * One side of the "zakon kaže / praksa kaže" split: institution, phone
+     * and the one-line basis, so the user can check both numbers.
+     */
+    private function viewPayload(?JurisdictionRule $rule): ?array
+    {
+        if (! $rule) {
+            return null;
+        }
+
+        return [
+            'institution' => [
+                'id' => $rule->institution->id,
+                'name' => $rule->institution->name,
+                'short_name' => $rule->institution->short_name,
+            ],
+            'phone' => $rule->institution->phone,
+            'basis' => $rule->confidence === Confidence::VerifiedPractice
+                ? ($rule->practice_basis ?? $rule->legal_basis)
+                : ($rule->legal_basis ?? $rule->practice_basis),
+        ];
+    }
+
+    /**
+     * Approved citizen experiences for this object type — the bounce chain and
+     * who in the end solved it. Reporter identity stays private; descriptions
+     * are moderated (and can be edited) in Filament before approval.
+     */
+    private function practiceReportsPayload(ObjectType $type): array
+    {
+        return PracticeReport::query()
+            ->approved()
+            ->where('object_type_id', $type->id)
+            ->with('institution')
+            ->latest()
+            ->take(5)
+            ->get()
+            ->map(fn ($report) => [
+                'date' => $report->created_at->format('d.m.Y.'),
+                'address' => $report->address,
+                'description' => $report->description,
+                'steps' => collect($report->steps ?? [])->map(fn ($step) => [
+                    'institution_name' => $step['institution_name'] ?? '',
+                    'outcome' => $step['outcome'] ?? '',
+                    'note' => $step['note'] ?? null,
+                ])->values()->all(),
+                'resolved_by' => $report->institution?->short_name,
+                'has_evidence' => filled($report->evidence_paths),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

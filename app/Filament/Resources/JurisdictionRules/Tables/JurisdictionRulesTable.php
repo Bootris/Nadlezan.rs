@@ -20,6 +20,7 @@ class JurisdictionRulesTable
                 TextColumn::make('objectType.name_sr')->label('Tip objekta')->searchable()->sortable(),
                 TextColumn::make('institution.short_name')->label('Institucija')->searchable()->sortable(),
                 TextColumn::make('zone.name')->label('Zona')->placeholder('ceo grad'),
+                TextColumn::make('street.name')->label('Ulica')->placeholder('—'),
                 TextColumn::make('confidence')
                     ->label('Pouzdanost')
                     ->badge()

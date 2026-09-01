@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\JurisdictionRule;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -29,5 +31,15 @@ class PagesTest extends TestCase
     public function test_admin_panel_login_page_renders(): void
     {
         $this->get('/admin/login')->assertOk();
+    }
+
+    public function test_admin_legal_acts_and_rule_edit_pages_render(): void
+    {
+        $admin = User::where('email', 'admin@nadlezan.rs')->firstOrFail();
+        $rule = JurisdictionRule::firstOrFail();
+
+        $this->actingAs($admin)->get('/admin/legal-acts')->assertOk();
+        // Edit page renders the LegalActsRelationManager below the form.
+        $this->actingAs($admin)->get("/admin/jurisdiction-rules/{$rule->id}/edit")->assertOk();
     }
 }

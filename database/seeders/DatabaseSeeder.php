@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             ObjectTypeSeeder::class,
             ZoneSeeder::class,
             RuleSeeder::class,
+            LegalActSeeder::class,
         ]);
     }
 }

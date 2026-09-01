@@ -25,8 +25,8 @@ class ResolveTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('resolved', true)
             ->assertJsonPath('used_ai', false)
-            ->assertJsonPath('institution.short_name', 'JKP Gorica')
-            ->assertJsonPath('confidence', 'unverified');
+            ->assertJsonPath('institution.short_name', 'JKP Mediana')
+            ->assertJsonPath('confidence', 'verified_legal');
 
         $wheel = $response->json('wheel');
         $this->assertGreaterThanOrEqual(6, count($wheel['segments']));
@@ -104,7 +104,7 @@ class ResolveTest extends TestCase
         $this->postJson('/api/resolve', ['object_type_slug' => 'klupa'])
             ->assertOk()
             ->assertJsonPath('resolved', true)
-            ->assertJsonPath('rule_hint', 'Parkovski mobilijar');
+            ->assertJsonPath('rule_hint', 'Klupe na javnim površinama i parkovski mobilijar');
     }
 
     public function test_rule_hint_is_null_for_boilerplate_notes(): void
@@ -127,7 +127,7 @@ class ResolveTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('resolved', true)
             ->assertJsonPath('used_ai', false)
-            ->assertJsonPath('institution.short_name', 'JKP Naissus');
+            ->assertJsonPath('institution.short_name', 'JKP Mediana');
 
         $lookup = Lookup::find($response->json('lookup_id'));
         $this->assertSame('picker', $lookup->input_type);

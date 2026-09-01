@@ -2,10 +2,37 @@
 
 namespace App\Services;
 
+use App\Models\Street;
 use App\Models\Zone;
 
 class LocationService
 {
+    /**
+     * Match a free-form address against the street register. Longest matched
+     * key wins ("bulevar nemanjica" beats "nemanjica" if both are registered).
+     */
+    public function streetFor(?string $address): ?Street
+    {
+        if (blank($address)) {
+            return null;
+        }
+
+        $needle = ' '.Street::normalize($address).' ';
+        $best = null;
+        $bestLength = 0;
+
+        foreach (Street::query()->where('active', true)->get() as $street) {
+            foreach ($street->matchKeys() as $key) {
+                if (mb_strlen($key) > $bestLength && str_contains($needle, ' '.$key.' ')) {
+                    $best = $street;
+                    $bestLength = mb_strlen($key);
+                }
+            }
+        }
+
+        return $best;
+    }
+
     /**
      * Resolve lat/lng to a zone by point-in-polygon over zones.geojson.
      * Zones without geometry are skipped; null = no zone (whole-city rules apply).

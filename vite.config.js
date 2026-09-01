@@ -12,4 +12,10 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ],
+    server: {
+        watch: {
+            // vendor/ alone can exhaust inotify on Linux (Filament ships ~thousands of lang files).
+            ignored: ['**/vendor/**', '**/node_modules/**', '**/storage/**', '**/.git/**'],
+        },
+    },
 });

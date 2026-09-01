@@ -15,6 +15,7 @@ class Institution extends Model
         return [
             'type' => InstitutionType::class,
             'active' => 'boolean',
+            'contacts_checked_at' => 'date',
         ];
     }
 

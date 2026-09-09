@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@import 'leaflet/dist/leaflet.css';
 
 @theme {
     /* "Komunalni game show": TV-studio night + bureaucrat paper */
@@ -133,13 +132,3 @@ body {
     box-shadow: 0 0 0 3px rgb(255 197 61 / 0.15);
 }
 
-/* Leaflet inside a dark UI */
-.leaflet-container {
-    background: var(--color-kulisa);
-    border-radius: 0.75rem;
-}
-.pin-emoji {
-    font-size: 1.75rem;
-    line-height: 1;
-    filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4));
-}

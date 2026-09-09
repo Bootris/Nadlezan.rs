@@ -15,6 +15,12 @@ class User extends Authenticatable implements FilamentUser
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** Pun pristup: baza, korisnici i podešavanja sajta. */
+    public const ROLE_ADMIN = 'admin';
+
+    /** Urednik: puni bazu, ali ne dira naloge ni podešavanja. */
+    public const ROLE_EDITOR = 'editor';
+
     /**
      * The attributes that are mass assignable.
      *
@@ -24,6 +30,7 @@ class User extends Authenticatable implements FilamentUser
         'name',
         'email',
         'password',
+        'role',
     ];
 
     /**
@@ -49,8 +56,13 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
-        return str_ends_with($this->email, '@nadlezan.rs');
+        return in_array($this->role, [self::ROLE_ADMIN, self::ROLE_EDITOR], true);
     }
 }

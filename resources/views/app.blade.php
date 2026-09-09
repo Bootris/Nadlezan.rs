@@ -3,9 +3,9 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="description" content="Ko je bre nadležan?! Saznaj odmah koja institucija popravlja pokvareni objekat u tvom gradu." />
+        <meta name="description" content="{{ \App\Models\Setting::get('seo_description', 'Ko je bre nadležan?! Saznaj odmah koja institucija popravlja pokvareni objekat u tvom gradu.') }}" />
         <meta name="theme-color" content="#17132e" />
-        <title inertia>{{ config('app.name', 'Nadlezan.rs') }}</title>
+        <title inertia>{{ \App\Models\Setting::get('seo_title', \App\Models\Setting::get('site_name', config('app.name', 'Nadlezan.rs'))) }}</title>
 
         {{-- the wheel itself, as the tab icon --}}
         <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />

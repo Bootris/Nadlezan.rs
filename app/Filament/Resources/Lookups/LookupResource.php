@@ -22,6 +22,10 @@ class LookupResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMagnifyingGlass;
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Nadzor';
+
+    protected static ?int $navigationSort = 1;
+
     public static function form(Schema $schema): Schema
     {
         return LookupForm::configure($schema);

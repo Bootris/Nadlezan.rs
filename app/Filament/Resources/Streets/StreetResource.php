@@ -24,6 +24,10 @@ class StreetResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMap;
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Baza nadležnosti';
+
+    protected static ?int $navigationSort = 5;
+
     public static function form(Schema $schema): Schema
     {
         return StreetForm::configure($schema);

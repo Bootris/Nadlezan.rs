@@ -24,6 +24,10 @@ class PracticeReportResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedInboxArrowDown;
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Nadzor';
+
+    protected static ?int $navigationSort = 3;
+
     public static function getNavigationBadge(): ?string
     {
         $pending = PracticeReport::query()

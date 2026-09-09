@@ -24,6 +24,10 @@ class JurisdictionRuleResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedScale;
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Baza nadležnosti';
+
+    protected static ?int $navigationSort = 2;
+
     public static function form(Schema $schema): Schema
     {
         return JurisdictionRuleForm::configure($schema);

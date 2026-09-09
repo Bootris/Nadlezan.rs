@@ -24,6 +24,10 @@ class ObjectTypeResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTag;
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Baza nadležnosti';
+
+    protected static ?int $navigationSort = 4;
+
     public static function form(Schema $schema): Schema
     {
         return ObjectTypeForm::configure($schema);

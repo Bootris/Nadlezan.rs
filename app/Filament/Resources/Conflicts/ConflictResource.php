@@ -24,6 +24,10 @@ class ConflictResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedExclamationTriangle;
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Nadzor';
+
+    protected static ?int $navigationSort = 2;
+
     public static function form(Schema $schema): Schema
     {
         return ConflictForm::configure($schema);

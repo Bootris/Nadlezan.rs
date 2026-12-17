@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import StudioMark from './StudioMark';
 
 const nav = [
     { href: '/o-projektu', label: 'O projektu' },
@@ -97,6 +98,7 @@ export default function Layout({ children }) {
                             </span>
                         )}
                     </p>
+                    <StudioMark className="sm:basis-full sm:justify-end" />
                 </div>
             </footer>
         </div>
